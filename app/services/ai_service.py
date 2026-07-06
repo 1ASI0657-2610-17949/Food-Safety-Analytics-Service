@@ -10,6 +10,42 @@ from app.models.schemas import EvaluateResponse, EvaluateImageResponse, Evaluate
 API_KEY = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY and API_KEY != "YOUR_GEMINI_API_KEY_HERE" else None
 
+def flatten_pydantic_schema(model_class):
+    """
+    Flattens a Pydantic model schema to remove $defs and $ref, 
+    making it compatible with Gemini API's JSON schema requirements.
+    """
+    schema = model_class.model_json_schema()
+    
+    def resolve_refs(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                ref_path = node["$ref"]
+                def_name = ref_path.split("/")[-1]
+                resolved = schema.get("$defs", {}).get(def_name, {})
+                return resolve_refs(resolved)
+            return {k: resolve_refs(v) for k, v in node.items() if k not in ("$defs", "title", "description")}
+        elif isinstance(node, list):
+            return [resolve_refs(item) for item in node]
+        return node
+        
+    resolved = resolve_refs(schema)
+    
+    def format_for_gemini(node):
+        if isinstance(node, dict):
+            new_node = {}
+            for k, v in node.items():
+                if k == "type" and isinstance(v, str):
+                    new_node[k] = v.upper()
+                else:
+                    new_node[k] = format_for_gemini(v)
+            return new_node
+        elif isinstance(node, list):
+            return [format_for_gemini(item) for item in node]
+        return node
+        
+    return format_for_gemini(resolved)
+
 class AIService:
     @staticmethod
     async def evaluate_text(request_data: EvaluateRequest) -> EvaluateResponse:
@@ -35,7 +71,7 @@ class AIService:
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=EvaluateResponse,
+                response_schema=flatten_pydantic_schema(EvaluateResponse),
             ),
         )
         
@@ -69,7 +105,7 @@ class AIService:
             contents=[prompt, image],
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
-                response_schema=EvaluateImageResponse,
+                response_schema=flatten_pydantic_schema(EvaluateImageResponse),
             ),
         )
 
