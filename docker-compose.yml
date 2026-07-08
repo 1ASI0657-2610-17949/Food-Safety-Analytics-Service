@@ -1,28 +1,18 @@
-version: '3.8'
-
 services:
-  db:
-    image: postgres:15
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: alimenta_db
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
   web:
+    image: alimenta-food-safety
     build: .
+    container_name: alimenta-food-safety
     ports:
       - "8000:8000"
     volumes:
       - .:/app
     environment:
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/alimenta_db
+      - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@alimenta-postgres:5432/alimenta}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
-    depends_on:
-      - db
+    networks:
+      - alimenta_default
 
-volumes:
-  postgres_data:
+networks:
+  alimenta_default:
+    external: true

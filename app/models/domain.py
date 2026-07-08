@@ -4,6 +4,7 @@ from app.core.database import Base
 
 class EvaluationLog(Base):
     __tablename__ = "evaluation_logs"
+    __table_args__ = {"schema": "food_safety"}
 
     id = Column(Integer, primary_key=True, index=True)
     donation_id = Column(String, index=True, nullable=False)
